@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>康達盛通行動商店 - 撿貨清單產生器</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Noto Sans TC', Arial, sans-serif; background: #F0F4F8; min-height: 100vh; }
+
+  .header {
+    background: linear-gradient(135deg, #1F4E79 0%, #2E75B6 100%);
+    padding: 20px 24px; color: #fff;
+  }
+  .header h1 { font-size: 20px; font-weight: 700; letter-spacing: 1px; }
+  .header p { font-size: 12px; opacity: 0.8; margin-top: 4px; }
+
+  .container { max-width: 820px; margin: 0 auto; padding: 20px 16px; }
+
+  .card {
+    background: #fff; border-radius: 12px; padding: 20px;
+    margin-bottom: 16px; box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+  }
+  .step-label {
+    font-size: 11px; font-weight: 700; color: #2E75B6;
+    letter-spacing: 2px; text-transform: uppercase; margin-bottom: 14px;
+  }
+  label { display: block; font-size: 12px; font-weight: 600; color: #555; margin-bottom: 6px; }
+  input[type=text], input[type=date] {
+    width: 100%; padding: 10px 12px; border-radius: 8px;
+    border: 1px solid #D6E4F0; font-size: 14px; outline: none;
+    font-family: inherit;
+  }
+  input:focus { border-color: #2E75B6; }
+
+  .row { display: flex; gap: 16px; flex-wrap: wrap; }
+  .row > div { flex: 1; min-width: 180px; }
+
+  .filename-preview {
+    margin-top: 10px; font-size: 12px; color: #555;
+    background: #EBF3FB; padding: 8px 12px; border-radius: 6px;
+  }
+  .filename-preview b { color: #1F4E79; }
+
+  .dropzone {
+    border: 2px dashed #2E75B6; border-radius: 12px; padding: 32px 16px;
+    text-align: center; cursor: pointer; background: #F7FBFF;
+    transition: background 0.2s;
+  }
+  .dropzone:hover { background: #EBF3FB; }
+  .dropzone .icon { font-size: 36px; }
+  .dropzone .main { color: #2E75B6; font-weight: 600; margin-top: 8px; }
+  .dropzone .sub { color: #888; font-size: 12px; margin-top: 4px; }
+
+  .thumb-grid { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+  .thumb { position: relative; }
+  .thumb img { width: 90px; height: 90px; object-fit: cover; border-radius: 8px; border: 2px solid #D6E4F0; display: block; }
+  .thumb .remove {
+    position: absolute; top: -6px; right: -6px; width: 20px; height: 20px;
+    border-radius: 50%; border: none; background: #E53E3E; color: #fff;
+    font-size: 11px; cursor: pointer; line-height: 20px; padding: 0;
+  }
+
+  .btn-analyze {
+    width: 100%; padding: 14px; border-radius: 10px; border: none;
+    background: linear-gradient(135deg, #1F4E79, #2E75B6);
+    color: #fff; font-size: 16px; font-weight: 700; cursor: pointer;
+    letter-spacing: 1px; margin-bottom: 16px; font-family: inherit;
+  }
+  .btn-analyze:disabled { background: #A0AEC0; cursor: not-allowed; }
+
+  .btn-download {
+    width: 100%; margin-top: 16px; padding: 14px; border-radius: 10px; border: none;
+    background: linear-gradient(135deg, #276749, #38A169);
+    color: #fff; font-size: 16px; font-weight: 700; cursor: pointer;
+    letter-spacing: 1px; font-family: inherit;
+  }
+
+  .btn-edit {
+    font-size: 12px; padding: 4px 12px; border-radius: 6px;
+    border: 1px solid #2E75B6; cursor: pointer; font-family: inherit;
+  }
+  .btn-edit.active { background: #2E75B6; color: #fff; }
+  .btn-edit.inactive { background: #fff; color: #2E75B6; }
+
+  .error-box {
+    background: #FFF5F5; border: 1px solid #FC8181; border-radius: 8px;
+    padding: 10px 16px; color: #C53030; margin-bottom: 16px; font-size: 13px;
+  }
+
+  .result-header {
+    display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;
+  }
+
+  .order-block { margin-bottom: 20px; border: 1px solid #D6E4F0; border-radius: 10px; overflow: hidden; }
+  .order-customer {
+    background: #2E75B6; color: #fff; padding: 10px 14px;
+    font-size: 13px; font-weight: 600;
+  }
+  .order-customer input {
+    background: rgba(255,255,255,0.2); border: 1px solid rgba(255,255,255,0.4);
+    color: #fff; padding: 3px 8px; border-radius: 4px; font-size: 12px;
+    margin-right: 6px; width: auto; min-width: 80px;
+  }
+  .order-customer input::placeholder { color: rgba(255,255,255,0.6); }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { background: #D6E4F0; color: #1F4E79; padding: 7px 8px; text-align: center; font-weight: 600; white-space: nowrap; }
+  td { padding: 7px 8px; border-bottom: 1px solid #EBF3FB; text-align: center; }
+  td.left { text-align: left; }
+  tr:nth-child(even) td { background: #EBF3FB; }
+  td input { padding: 2px 5px; border-radius: 4px; border: 1px solid #90CDF4; font-size: 12px; width: 100%; font-family: inherit; }
+  td input.narrow { width: 50px; text-align: center; }
+  td .placeholder { color: #aaa; }
+  .remove-item { color: #E53E3E; border: none; background: none; cursor: pointer; font-size: 14px; }
+
+  .order-add-btn {
+    margin: 8px 12px; font-size: 12px; padding: 4px 12px; border-radius: 6px;
+    border: 1px dashed #2E75B6; background: #fff; color: #2E75B6; cursor: pointer; font-family: inherit;
+  }
+
+  .order-subtotal {
+    background: #FFF2CC; padding: 8px 14px; font-size: 13px;
+    font-weight: 600; color: #7F6000; text-align: right;
+  }
+
+  .grand-total {
+    background: #1F4E79; color: #fff; padding: 12px 16px;
+    border-radius: 8px; text-align: right; font-weight: 700; font-size: 15px;
+  }
+
+  .overflow-x { overflow-x: auto; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>📋 康達盛通行動商店</h1>
+  <p>撿貨清單自動產生工具</p>
+</div>
+
+<div class="container">
+
+  <!-- STEP 1 -->
+  <div class="card">
+    <div class="step-label">STEP 1　基本資訊</div>
+    <div class="row">
+      <div>
+        <label>社區名稱</label>
+        <input type="text" id="community" placeholder="例：淺水灣社區" oninput="updateFilename()">
+      </div>
+      <div>
+        <label>配送日期</label>
+        <input type="date" id="deliveryDate">
+      </div>
+    </div>
+    <div class="filename-preview" id="filenamePreview" style="display:none">
+      📁 檔名預覽：<b id="filenameText"></b>
+    </div>
+  </div>
+
+  <!-- STEP 2 -->
+  <div class="card">
+    <div class="step-label">STEP 2　上傳訂單截圖</div>
+    <div class="dropzone" id="dropzone" onclick="document.getElementById('fileInput').click()"
+      ondrop="handleDrop(event)" ondragover="event.preventDefault()">
+      <div class="icon">📷</div>
+      <div class="main">點擊或拖曳上傳照片</div>
+      <div class="sub">支援 LINE 截圖、商品圖片，可一次多張</div>
+    </div>
+    <input type="file" id="fileInput" accept="image/*" multiple hidden onchange="handleFiles(this.files)">
+    <div class="thumb-grid" id="thumbGrid"></div>
+  </div>
+
+  <!-- Analyze -->
+  <button class="btn-analyze" id="btnAnalyze" onclick="analyze()">🤖 AI 自動辨識訂單</button>
+
+  <div class="error-box" id="errorBox" style="display:none"></div>
+
+  <!-- STEP 3 Result -->
+  <div class="card" id="resultCard" style="display:none">
+    <div class="result-header">
+      <div class="step-label" style="margin-bottom:0">STEP 3　確認 / 編輯訂單</div>
+      <button class="btn-edit inactive" id="btnEdit" onclick="toggleEdit()">✏️ 編輯</button>
+    </div>
+    <div id="ordersContainer"></div>
+    <div class="grand-total" id="grandTotal"></div>
+    <button class="btn-download" onclick="downloadXLSX()">⬇️ 下載 Excel 撿貨清單（.xlsx）</button>
+  </div>
+
+</div>
+
+<script>
+// ── State ──────────────────────────────────────────
+let images = [];       // File[]
+let orders = [];       // [{name, phone, address, items:[{name,spec,qty,price}]}]
+let editMode = false;
+
+// ── Filename ───────────────────────────────────────
+function getTodayStr() {
+  const d = new Date();
+  return `${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`;
+}
+function updateFilename() {
+  const c = document.getElementById('community').value.trim();
+  const preview = document.getElementById('filenamePreview');
+  if (c) {
+    document.getElementById('filenameText').textContent = `${getTodayStr()}_${c}社區撿貨清單.xlsx`;
+    preview.style.display = 'block';
+  } else {
+    preview.style.display = 'none';
+  }
+}
+
+// ── Image handling ─────────────────────────────────
+function handleDrop(e) {
+  e.preventDefault();
+  handleFiles(e.dataTransfer.files);
+}
+function handleFiles(files) {
+  Array.from(files).filter(f => f.type.startsWith('image/')).forEach(f => images.push(f));
+  renderThumbs();
+}
+function removeImage(i) {
+  images.splice(i, 1);
+  renderThumbs();
+}
+function renderThumbs() {
+  const grid = document.getElementById('thumbGrid');
+  grid.innerHTML = images.map((img, i) => `
+    <div class="thumb">
+      <img src="${URL.createObjectURL(img)}" alt="">
+      <button class="remove" onclick="removeImage(${i})">✕</button>
+    </div>
+  `).join('');
+}
+
+// ── Analyze ────────────────────────────────────────
+function toBase64(file) {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(r.result.split(',')[1]);
+    r.onerror = rej;
+    r.readAsDataURL(file);
+  });
+}
+
+async function analyze() {
+  const community = document.getElementById('community').value.trim();
+  if (!images.length) { showError('請先上傳照片'); return; }
+  if (!community) { showError('請輸入社區名稱'); return; }
+  clearError();
+
+  const btn = document.getElementById('btnAnalyze');
+  btn.disabled = true;
+  btn.textContent = '🔍 AI 分析中...';
+
+  try {
+    const content = [];
+    for (const img of images) {
+      const b64 = await toBase64(img);
+      content.push({ type: 'image', source: { type: 'base64', media_type: img.type || 'image/jpeg', data: b64 } });
+    }
+    content.push({ type: 'text', text: `這些是客戶在LINE上傳送的家樂福或其他超市購物車截圖，或是商品圖片。
+請從每張圖片辨識：
+1. 截圖上方的聊天對象名稱（即訂購人姓名）
+2. 商品名稱、規格、數量、單價（單價=顯示金額÷數量，若只有商品圖無金額則price=null）
+
+請回傳純JSON，格式如下（不要加markdown）：
+{
+  "orders": [
+    {
+      "name": "訂購人姓名",
+      "phone": "",
+      "address": "",
+      "items": [
+        { "name": "商品名稱", "spec": "規格", "qty": 數量, "price": 單價或null }
+      ]
+    }
+  ]
+}
+
+注意：
+- 同一個訂購人的商品合併在同一個order
+- 若多張圖片屬於同一訂購人請合併
+- 單價請計算為每件價格（總價÷數量）
+- 若圖片只有商品圖沒有金額，price填null
+- 數量圖上如有紅色「十」字符號代表+1即數量為1` });
+
+    const resp = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: 'claude-sonnet-4-6', max_tokens: 1000, messages: [{ role: 'user', content }] })
+    });
+
+    const data = await resp.json();
+    const text = (data.content || []).find(b => b.type === 'text')?.text || '';
+    const clean = text.replace(/```json|```/g, '').trim();
+    const parsed = JSON.parse(clean);
+    orders = parsed.orders;
+    renderResult();
+    document.getElementById('resultCard').style.display = 'block';
+  } catch(e) {
+    showError('分析失敗：' + e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '🤖 AI 自動辨識訂單';
+  }
+}
+
+// ── Render Result ──────────────────────────────────
+function renderResult() {
+  const container = document.getElementById('ordersContainer');
+  container.innerHTML = orders.map((order, oi) => {
+    const subtotal = calcSubtotal(order.items);
+    return `
+    <div class="order-block">
+      <div class="order-customer" id="cust-${oi}">
+        ${editMode
+          ? `<input placeholder="姓名" value="${order.name}" onchange="orders[${oi}].name=this.value">
+             <input placeholder="電話" value="${order.phone||''}" onchange="orders[${oi}].phone=this.value">
+             <input placeholder="地址" value="${order.address||''}" onchange="orders[${oi}].address=this.value">`
+          : `訂購人：${order.name}${order.phone ? '　📱 '+order.phone : ''}${order.address ? '　📍 '+order.address : ''}`
+        }
+      </div>
+      <div class="overflow-x">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th><th>商品名稱</th><th>規格</th><th>需求量</th>
+              <th>單價($)</th><th>小計($)</th><th>撿貨量</th><th>備註</th>
+              ${editMode ? '<th></th>' : ''}
+            </tr>
+          </thead>
+          <tbody>
+            ${order.items.map((item, ii) => {
+              const price = item.price !== null && item.price !== '' ? Number(item.price) : null;
+              const sub = price !== null ? Number(item.qty) * price : '';
+              return `<tr>
+                <td>${ii+1}</td>
+                <td class="left">${editMode ? `<input value="${item.name}" onchange="orders[${oi}].items[${ii}].name=this.value;renderResult()">` : item.name}</td>
+                <td class="left">${editMode ? `<input value="${item.spec||''}" onchange="orders[${oi}].items[${ii}].spec=this.value">` : (item.spec||'')}</td>
+                <td>${editMode ? `<input class="narrow" type="number" value="${item.qty}" onchange="orders[${oi}].items[${ii}].qty=this.value;renderResult()">` : item.qty}</td>
+                <td>${editMode ? `<input class="narrow" type="number" value="${price!==null?price:''}" onchange="orders[${oi}].items[${ii}].price=this.value===''?null:Number(this.value);renderResult()">` : (price!==null ? price : '<span class="placeholder">待填</span>')}</td>
+                <td>${sub !== '' ? sub : '<span class="placeholder">-</span>'}</td>
+                <td></td><td></td>
+                ${editMode ? `<td><button class="remove-item" onclick="orders[${oi}].items.splice(${ii},1);renderResult()">✕</button></td>` : ''}
+              </tr>`;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+      ${editMode ? `<button class="order-add-btn" onclick="orders[${oi}].items.push({name:'',spec:'',qty:1,price:null});renderResult()">+ 新增商品</button>` : ''}
+      <div class="order-subtotal">小計　共 ${order.items.length} 項商品　$${subtotal}</div>
+    </div>`;
+  }).join('');
+
+  const grand = orders.reduce((acc, o) => acc + calcSubtotal(o.items), 0);
+  document.getElementById('grandTotal').textContent = `總合計金額　$${grand}`;
+}
+
+function calcSubtotal(items) {
+  return items.reduce((acc, it) => {
+    const p = it.price !== null && it.price !== '' ? Number(it.price) : 0;
+    return acc + Number(it.qty) * p;
+  }, 0);
+}
+
+function toggleEdit() {
+  editMode = !editMode;
+  const btn = document.getElementById('btnEdit');
+  btn.textContent = editMode ? '完成編輯' : '✏️ 編輯';
+  btn.className = 'btn-edit ' + (editMode ? 'active' : 'inactive');
+  renderResult();
+}
+
+// ── Download XLSX ──────────────────────────────────
+function formatDate(str) { return str ? str.replace(/-/g, '/') : ''; }
+
+function downloadXLSX() {
+  const community = document.getElementById('community').value.trim();
+  const deliveryDate = document.getElementById('deliveryDate').value;
+  const wb = XLSX.utils.book_new();
+  const rows = [];
+
+  rows.push(['康達盛通行動商店撿貨清單　（' + community + '）', '', '', '', '', '', '', '']);
+  rows.push(['訂單日期：' + new Date().toLocaleDateString('zh-TW') + '　　配送日期：' + formatDate(deliveryDate), '', '', '', '', '', '', '']);
+  rows.push(['', '', '', '', '', '', '', '']);
+
+  orders.forEach(order => {
+    let custLabel = '訂購人：' + order.name;
+    if (order.phone) custLabel += '　電話：' + order.phone;
+    if (order.address) custLabel += '　地址：' + order.address;
+    if (deliveryDate) custLabel += '　配送：' + formatDate(deliveryDate);
+    rows.push([custLabel, '', '', '', '', '', '', '']);
+    rows.push(['#', '商品名稱', '規格', '需求量', '單價($)', '小計($)', '撿貨量', '備註']);
+
+    let sub = 0;
+    order.items.forEach((item, ii) => {
+      const price = item.price !== null && item.price !== '' ? Number(item.price) : '';
+      const s = price !== '' ? Number(item.qty) * price : '';
+      if (s !== '') sub += s;
+      rows.push([ii+1, item.name, item.spec||'', Number(item.qty), price, s, '', '']);
+    });
+
+    rows.push(['', '', '', '', '小計　共 ' + order.items.length + ' 項商品', sub||'', '', '']);
+    rows.push(['', '', '', '', '', '', '', '']);
+  });
+
+  const grand = orders.reduce((acc, o) => acc + calcSubtotal(o.items), 0);
+  rows.push(['', '', '', '', '總合計金額', grand||'', '', '']);
+
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  ws['!cols'] = [{wch:4},{wch:32},{wch:20},{wch:8},{wch:14},{wch:10},{wch:10},{wch:14}];
+
+  // Merge title cells
+  ws['!merges'] = [
+    {s:{r:0,c:0}, e:{r:0,c:7}},
+    {s:{r:1,c:0}, e:{r:1,c:7}},
+  ];
+
+  XLSX.utils.book_append_sheet(wb, ws, '撿貨清單');
+  const filename = `${getTodayStr()}_${community}社區撿貨清單.xlsx`;
+  XLSX.writeFile(wb, filename);
+}
+
+// ── Error ──────────────────────────────────────────
+function showError(msg) {
+  const box = document.getElementById('errorBox');
+  box.textContent = '⚠️ ' + msg;
+  box.style.display = 'block';
+}
+function clearError() {
+  document.getElementById('errorBox').style.display = 'none';
+}
+</script>
+</body>
+</html>
